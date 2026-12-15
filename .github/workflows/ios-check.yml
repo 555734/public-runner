@@ -1,0 +1,36 @@
+name: iOS check build (no release)
+on:
+  push:
+    branches: [ios-check]
+env:
+  SOURCE_REPOSITORY: 555734/voiceclone
+  SOURCE_REF: claude/ios-port-111
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          ref: ${{ env.SOURCE_REF }}
+          token: ${{ secrets.SOURCE_TOKEN }}
+          path: src
+          persist-credentials: false
+          sparse-checkout: |
+            android
+            ios
+            scripts
+          sparse-checkout-cone-mode: true
+      - name: Core tests
+        run: swift test --package-path src/ios
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          cd src/ios && xcodegen generate
+      - name: Build for device (unsigned)
+        run: |
+          cd src/ios
+          xcodebuild -project VoiceClone.xcodeproj -scheme VoiceClone -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tail -60; test ${PIPESTATUS[0]} -eq 0
+          test -d build/Build/Products/Release-iphoneos/VoiceClone.app
