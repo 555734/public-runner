@@ -1,5 +1,7 @@
 name: Probe ONNX Runtime downloads
-on: workflow_dispatch
+on:
+  push:
+    branches: [probe-ort]
 jobs:
   probe:
     runs-on: macos-latest
