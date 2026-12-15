@@ -1,0 +1,15 @@
+name: Probe ONNX Runtime downloads
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: macos-latest
+    steps:
+      - run: |
+          for v in 1.30.0 1.24.2 1.20.0; do
+            for p in c objc; do
+              u="https://download.onnxruntime.ai/pod-archive-onnxruntime-$p-$v.zip"
+              echo "$u"; curl -sSIL "$u" | grep -iE "^HTTP|content-length" || true
+            done
+          done
+          curl -sSL https://cdn.cocoapods.org/Specs/3/a/a/onnxruntime-c/1.30.0/onnxruntime-c.podspec.json
+          echo; curl -sSL https://cdn.cocoapods.org/Specs/8/2/b/onnxruntime-objc/1.30.0/onnxruntime-objc.podspec.json
