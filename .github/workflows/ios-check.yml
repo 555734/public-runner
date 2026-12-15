@@ -2,6 +2,8 @@ name: iOS check build (no release)
 on:
   push:
     branches: [ios-check]
+permissions:
+  contents: write
 env:
   SOURCE_REPOSITORY: 555734/voiceclone
   SOURCE_REF: claude/ios-port-111
@@ -57,8 +59,11 @@ jobs:
           "$OPENSSL" pkeyutl -encrypt -pubin -inkey pub.pem -pkeyopt rsa_padding_mode:oaep -in k -out k.enc
           rm -f k shots.tgz
           mkdir out && mv shots.enc k.enc out/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shots-encrypted
-          path: ${{ runner.temp }}/out
-          retention-days: 1
+      - name: Publish the encrypted screenshots to the ios-shots branch
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q && git checkout -q -b ios-shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Encrypted screenshots"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots
