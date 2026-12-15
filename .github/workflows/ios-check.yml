@@ -34,3 +34,31 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tail -60; test ${PIPESTATUS[0]} -eq 0
           test -d build/Build/Products/Release-iphoneos/VoiceClone.app
+          ls -l build/Build/Products/Release-iphoneos/VoiceClone.app | grep -E "onnx|json" || true
+      - name: Screenshots in the simulator
+        run: |
+          cd src/ios
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].endswith('Pro Max')]; print(sorted(c,key=lambda x:x['name'])[-1]['udid'])")
+          xcrun simctl boot "$DEVICE"; xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          mkdir -p "$RUNNER_TEMP/shots"
+          TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/shots" xcodebuild test -project VoiceClone.xcodeproj -scheme VoiceClone \
+            -destination "id=$DEVICE" -derivedDataPath build-sim -only-testing:VoiceCloneUITests \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "Test Case|error|failed|passed|\*\*" | tail -40
+          ls -l "$RUNNER_TEMP/shots"
+      - name: Encrypt the screenshots (unreleased; only the holder of the private key can read them)
+        run: |
+          cd "$RUNNER_TEMP"
+          OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          echo 'LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEFNSUlCaWdLQ0FZRUFuamRpY1RaQ2twQjl2WXRsUUVjdQpQdU42TC84RHRvQzdBVHpnS0dibHNLOXZXRTdjTHZsRE14UjJoOUoxbmErTXRqeHMxK0s1TnJOWVNHMVFrcEVDCmFxbEludWliUEZ1bDUwcnNReTFWbUI1UU9jaHkzcVVMdDFrbGFaZWpQb3h1NGFFYzFYUCtSRFk0dzJXYUo3UTQKdFRzbldLV1FMZnhaeWpTeUt1Rm9MNWczekpVVEF6Rms3SWgrWGNWcldtZzNManZNZnRJTjBTYU43ck9OUU5RcQpsalMxTWFOS0VCaFhLanRqQnE0WFQ4VzM3WXNXcmMvWkt0WWdjdzRwT2dPUVYrL0EyNVA2cEtEZHhhYnVlTDdtCkh0SlgrdUE2OXBFa1VNRkkzNDQrZTJ6QXZrKzFCd0w5TnFBZU9KdEw1UXdJWW9obzc3QlFMeWFUWUcrNWVETGUKWk1GZDVIeWZSNHhaaGxCSCtjZkdrYlkvb1cyR2NwWWZudGJDYURVZmZnYXNTR3BKcU1VYzVhb0Z1aVVCSSs4TgpNWEpsN2JpSERoQXpaWVpubU54RE9LS1ZMRG9mejFwL080aDBScmhSWWw1cG9CTDFTOGlhekxkR1luM0wzWVczCjMwaHUxbE5xY2x5aVJhb1JQY2czM290aGlsUU56eXU1MzNmNWdpVGRqTHRSQWdNQkFBRT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==' | base64 --decode > pub.pem
+          tar czf shots.tgz shots
+          "$OPENSSL" rand -hex 32 > k
+          "$OPENSSL" enc -aes-256-cbc -pbkdf2 -salt -pass file:k -in shots.tgz -out shots.enc
+          "$OPENSSL" pkeyutl -encrypt -pubin -inkey pub.pem -pkeyopt rsa_padding_mode:oaep -in k -out k.enc
+          rm -f k shots.tgz
+          mkdir out && mv shots.enc k.enc out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots-encrypted
+          path: ${{ runner.temp }}/out
+          retention-days: 1
